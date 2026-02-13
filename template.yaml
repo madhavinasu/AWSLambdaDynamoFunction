@@ -1,0 +1,140 @@
+﻿# template.yaml
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Complete Order System - Full CRUD API + Stream Processing
+
+Resources:
+  # DynamoDB Table with Stream enabled
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: Orders
+      AttributeDefinitions:
+        - AttributeName: OrderId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: OrderId
+          KeyType: HASH
+      BillingMode: PAY_PER_REQUEST
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+
+  # API Functions (5 endpoints)
+  
+  CreateOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Functions.CreateOrderFunction::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 512
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: OrdersTable
+      Events:
+        CreateOrder:
+          Type: Api
+          Properties:
+            Path: /orders
+            Method: POST
+
+  GetOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Functions.GetOrderFunction::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 512
+      Timeout: 30
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: OrdersTable
+      Events:
+        GetOrder:
+          Type: Api
+          Properties:
+            Path: /orders/{orderId}
+            Method: GET
+
+  ListOrdersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Functions.ListOrdersFunction::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 512
+      Timeout: 30
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: OrdersTable
+      Events:
+        ListOrders:
+          Type: Api
+          Properties:
+            Path: /orders
+            Method: GET
+
+  UpdateOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Functions.UpdateOrderFunction::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 512
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: OrdersTable
+      Events:
+        UpdateOrder:
+          Type: Api
+          Properties:
+            Path: /orders/{orderId}
+            Method: PUT
+
+  DeleteOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Functions.DeleteOrderFunction::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 512
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName:  OrdersTable
+      Events:
+        DeleteOrder:
+          Type: Api
+          Properties:
+            Path: /orders/{orderId}
+            Method: DELETE
+
+  # Stream Processor (automatically triggered)
+  
+  OrderNotifierFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: AWSLambdaDynamoFunction::AWSLambdaDynamoFunction.Function::FunctionHandler
+      Runtime: dotnet8
+      MemorySize: 256
+      Timeout: 30
+      Events:
+        DynamoDBStream:
+          Type: DynamoDB
+          Properties:
+            Stream: OrdersTable.StreamArn
+            StartingPosition: TRIM_HORIZON
+            BatchSize: 10
+            Enabled: true
+
+Outputs:
+  ApiUrl:
+    Description: "API Gateway endpoint URL"
+    Value: "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+  
+  TableName:
+    Description: Orders table name
+    Value:  OrdersTable
